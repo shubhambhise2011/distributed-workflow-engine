@@ -1,9 +1,56 @@
 # Actors and User Stories — Distributed Workflow Engine
 
 **Document status:** Draft for product review  
-**Version:** 0.2  
+**Version:** 0.3  
 **Updated:** 14 December 2026  
 **Product direction:** Code-first workflow authoring in C# for the initial release
+
+## Contents
+
+- [1. Purpose](#1-purpose)
+- [2. Product and release context](#2-product-and-release-context)
+- [3. Actor overview](#3-actor-overview)
+- [4. ACT-01 — Workflow Author](#4-act-01-workflow-author)
+- [5. ACT-02 — Task Handler Developer](#5-act-02-task-handler-developer)
+- [6. ACT-03 — Host Application Integrator](#6-act-03-host-application-integrator)
+- [7. ACT-04 — Workflow Operations Engineer](#7-act-04-workflow-operations-engineer)
+- [8. User stories](#8-user-stories)
+  - [Epic A — Author and maintain workflow definitions](#epic-a-author-and-maintain-workflow-definitions)
+    - [US-001 — Define a workflow in C# code](#us-001-define-a-workflow-in-c-code)
+    - [US-002 — Organize a workflow into identifiable tasks](#us-002-organize-a-workflow-into-identifiable-tasks)
+    - [US-003 — Declare task dependencies](#us-003-declare-task-dependencies)
+    - [US-004 — Configure task inputs](#us-004-configure-task-inputs)
+    - [US-005 — Connect task outputs to later tasks](#us-005-connect-task-outputs-to-later-tasks)
+    - [US-006 — Get useful feedback about an invalid definition](#us-006-get-useful-feedback-about-an-invalid-definition)
+  - [Epic B — Implement reusable task behavior](#epic-b-implement-reusable-task-behavior)
+    - [US-007 — Implement a task handler through a clear contract](#us-007-implement-a-task-handler-through-a-clear-contract)
+    - [US-008 — Make a task handler available to workflows](#us-008-make-a-task-handler-available-to-workflows)
+    - [US-009 — Reuse a handler across workflow definitions](#us-009-reuse-a-handler-across-workflow-definitions)
+    - [US-010 — Test task behavior independently](#us-010-test-task-behavior-independently)
+  - [Epic C — Integrate and invoke the engine](#epic-c-integrate-and-invoke-the-engine)
+    - [US-011 — Integrate the engine into a .NET application](#us-011-integrate-the-engine-into-a-net-application)
+    - [US-012 — Start a known workflow from application code](#us-012-start-a-known-workflow-from-application-code)
+    - [US-013 — Receive a reference to a workflow execution](#us-013-receive-a-reference-to-a-workflow-execution)
+    - [US-014 — Pass the required context to a workflow](#us-014-pass-the-required-context-to-a-workflow)
+  - [Epic D — Execute and understand workflow outcomes](#epic-d-execute-and-understand-workflow-outcomes)
+    - [US-015 — Execute tasks according to their dependencies](#us-015-execute-tasks-according-to-their-dependencies)
+    - [US-016 — Inspect the overall execution state](#us-016-inspect-the-overall-execution-state)
+    - [US-017 — Identify the state of each task](#us-017-identify-the-state-of-each-task)
+    - [US-018 — Understand why an execution failed](#us-018-understand-why-an-execution-failed)
+    - [US-019 — Correlate workflow diagnostics](#us-019-correlate-workflow-diagnostics)
+- [9. Future user capabilities — not part of the initial release](#9-future-user-capabilities-not-part-of-the-initial-release)
+  - [FUT-001 — Client Application Developer: manage workflow definitions through an API/plugin](#fut-001-client-application-developer-manage-workflow-definitions-through-an-apiplugin)
+  - [FUT-002 — Workflow Author: configure retry behavior](#fut-002-workflow-author-configure-retry-behavior)
+  - [FUT-003 — Workflow Operations Engineer: retry or resume an execution](#fut-003-workflow-operations-engineer-retry-or-resume-an-execution)
+  - [FUT-004 — Workflow Operations Engineer: cancel an execution](#fut-004-workflow-operations-engineer-cancel-an-execution)
+  - [FUT-005 — Workflow Operations Engineer: recover after a host restart](#fut-005-workflow-operations-engineer-recover-after-a-host-restart)
+  - [FUT-006 — Workflow Author: run independent tasks concurrently](#fut-006-workflow-author-run-independent-tasks-concurrently)
+  - [FUT-007 — Workflow Author: trigger workflows on schedules or events](#fut-007-workflow-author-trigger-workflows-on-schedules-or-events)
+  - [FUT-008 — Workflow Author: use a visual workflow designer](#fut-008-workflow-author-use-a-visual-workflow-designer)
+- [10. Actor-to-story coverage](#10-actor-to-story-coverage)
+- [11. Questions to resolve in use-case and requirements work](#11-questions-to-resolve-in-use-case-and-requirements-work)
+- [12. How this document will be used](#12-how-this-document-will-be-used)
+- [13. Image credits and usage note](#13-image-credits-and-usage-note)
 
 ## 1. Purpose
 
