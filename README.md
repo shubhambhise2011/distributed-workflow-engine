@@ -2,6 +2,8 @@
 
 A .NET-based workflow orchestration engine for defining, executing, and monitoring multi-step workflows.
 
+> **Start here:** Read [Project Motivation](MOTIVATION.md) before exploring requirements, architecture documents, or source code. This is an independent engineering-learning and portfolio project—not a claim that workflow orchestration is new or an attempt to replace established platforms.
+
 > **Status:** Early design and implementation. The initial milestone focuses on a reliable, understandable foundation before introducing distributed infrastructure.
 
 ## Problem Statement
