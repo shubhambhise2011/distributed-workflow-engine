@@ -458,7 +458,7 @@ The table compares the agreed initial scope of this project with four related pr
 - **✓** — The capability is documented as supported.
 - **◐** — The capability is available in a limited form or has related but different semantics.
 - **—** — Not a core capability, or not part of the product's relevant scope.
-- ***** — For our project, this means an agreed initial-release target; it is **planned, not implemented yet**.
+- `*` — For our project, this means an agreed initial-release target; it is **planned, not implemented yet**.
 
 | Capability / parameter | Our Project (initial target) | Elsa Workflows | Temporal | Hangfire | Simulink |
 |---|:---:|:---:|:---:|:---:|:---:|
