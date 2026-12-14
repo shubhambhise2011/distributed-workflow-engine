@@ -1,433 +1,433 @@
-# User Stories — Distributed Workflow Engine
+# Actors and User Stories — Distributed Workflow Engine
 
-**Document status:** Draft for review  
-**Version:** 0.1  
-**Date:** 14 December 2026  
-**Related document:** [Actors and User Profiles](actors.md)
+**Document status:** Draft for product review  
+**Version:** 0.2  
+**Updated:** 14 December 2026  
+**Product direction:** Code-first workflow authoring in C# for the initial release
 
 ## 1. Purpose
 
-This document describes the capabilities that the initial users of the Distributed Workflow Engine need and the value each capability should provide.
+This document identifies the people who use the initial version of the Distributed Workflow Engine and describes the outcomes they want from it. It then translates their distinct responsibilities and pain points into user stories.
 
-The stories are organized by product epic. Each story includes a priority, release scope, rationale, and draft acceptance criteria. The acceptance criteria are intentionally written so that they can be expanded into detailed use cases, alternate flows, and failure scenarios in the next requirements activity.
+The actors below are **users of the product**, not systems, technical components, databases, or infrastructure dependencies. Each actor has a distinct responsibility. One person may perform more than one role in a small team, but the responsibilities remain separate in the product model.
 
-## 2. Agreed Product Direction
+The initial product must reduce duplicated orchestration work, make workflow behavior easier to understand and maintain, simplify integration, and reduce the effort required to diagnose execution problems.
 
-The initial release is **code-first**:
+## 2. Product and release context
 
-- Developers define workflow structures in C# code.
-- Developers implement and register task handlers.
-- A .NET host application integrates with the engine and invokes workflows through code.
-- The initial release does not provide a client-facing API for creating, adding, or modifying workflow definitions.
-- A future API/plugin may allow client applications to manage workflow definitions. That is a separate product capability and is listed under future scope.
+The initial release is developer-focused and code-first:
 
-The exact C# authoring syntax, handler contract, hosting model, and runtime interfaces remain design decisions. These stories describe user outcomes rather than prescribing implementation details.
+- Developers author workflow definitions in C#.
+- Developers implement task handlers that perform the individual operations.
+- A .NET application integrates and invokes the engine through code.
+- An operational user needs a clear way to inspect workflow and task execution outcomes; the exact inspection surface remains to be designed.
+- There is no client-facing API or visual designer for creating, adding, or modifying workflow definitions in the initial release.
 
-## 3. Prioritization
+**Important distinction:** The initial .NET integration contract is for a host application to use the engine. It is not an API that allows external clients or business users to manage workflow definitions.
 
-- **Must (Initial):** Required to demonstrate the first useful code-first workflow lifecycle.
-- **Should (Initial):** Valuable for the first usable release, but may be sequenced after the essential lifecycle.
-- **Future:** Explicitly outside the initial release or dependent on further product decisions.
+## 3. Actor overview
 
-Priorities are proposals for review, not final commitments.
+| Actor | Unique responsibility | Main pain point | Benefit expected from the engine |
+|---|---|---|---|
+| Workflow Author | Models a business process as a C# workflow definition and declares task relationships | Orchestration logic is scattered, repetitive, and difficult to change safely | Defines and understands a process in one structured place |
+| Task Handler Developer | Implements the reusable operation performed by an individual task | Business logic becomes coupled to workflow sequencing and is duplicated across processes | Implements an operation once and makes it reusable through a clear contract |
+| Host Application Integrator | Connects the engine to a .NET application and starts defined workflows | Every application builds and maintains its own orchestration plumbing | Integrates a consistent orchestration capability with less custom infrastructure |
+| Workflow Operations Engineer | Inspects executions and diagnoses failed or unexpected workflow behavior | Must correlate scattered logs and manually reconstruct what happened | Finds the affected task and useful failure context more quickly |
 
-## 4. Epic A — Define Workflows in Code
+These roles are intentionally not split by job title, seniority, or team structure. They are separated by the different jobs they need the product to help them complete.
 
-### US-001 — Define a workflow using C# code
+---
 
-**As a** Workflow Author,  
-**I want** to define a workflow in C# code,  
-**so that** the workflow's structure is maintained with the application and can be reviewed, tested, and version-controlled by developers.
+## 4. ACT-01 — Workflow Author
 
-**Priority:** Must (Initial)
+![Illustrative Workflow Author persona — software engineer working at a computer](https://images.unsplash.com/photo-1580894894513-541e068a3e2b?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=1200)
 
-**Acceptance criteria**
-- A developer can create a workflow definition using the supported C# authoring model.
-- The definition can identify the workflow and the tasks that belong to it.
-- The workflow definition can be included in the host application's normal development and deployment process.
-- A developer does not need a visual designer or client-facing API to author the initial workflow.
-- The authoring model makes the relationship between tasks understandable from code.
+<sub>Illustrative stock photo, not a depiction of a real customer. Photo by <a href="https://unsplash.com/@thisisengineering?utm_source=distributed_workflow_engine&utm_medium=referral">ThisisEngineering</a> on <a href="https://unsplash.com/photos/person-using-macbook-pro-on-white-table-uyfohHiTxho">Unsplash</a>. Used under the <a href="https://unsplash.com/license">Unsplash License</a>.</sub>
 
-### US-002 — Give a workflow a stable identity
+**Profile and background**
 
-**As a** Workflow Author,  
-**I want** to assign a stable identifier and a human-readable name to a workflow,  
-**so that** developers and operators can refer to the same workflow consistently.
+A software developer, usually working with C# and .NET, who understands the business process that needs to be automated. The Workflow Author is responsible for deciding which steps make up a process, how those steps depend on one another, and what information must flow between them.
 
-**Priority:** Must (Initial)
+**What this actor does**
+- Understands a process that currently requires several coordinated operations.
+- Breaks the process into distinct tasks.
+- Defines a workflow in C# and identifies the task handlers it needs.
+- Declares task dependencies and relevant task configuration.
+- Reviews and updates the workflow as process rules change.
+- Resolves definition and validation issues.
 
-**Acceptance criteria**
-- Each workflow definition has an identifier.
-- Each workflow definition has a human-readable name.
-- The engine can distinguish two different workflow definitions.
-- Duplicate or conflicting identifiers are detected and reported according to the registration/validation rules.
-- The identifier is available in execution information and diagnostics.
+**Current pain points**
+- Orchestration logic is often written directly into application services or long methods.
+- Task ordering and dependency rules can be implicit and difficult to review.
+- Small process changes can require edits across multiple parts of an application.
+- Developers may repeatedly write glue code for sequencing, status handling, and failure propagation.
 
-### US-003 — Add identifiable tasks to a workflow
+**What success looks like**
+- The process is represented in one understandable workflow definition.
+- Dependencies are explicit rather than hidden in nested calls or conditionals.
+- Invalid definitions are caught with useful feedback.
+- The author spends more time expressing the process and less time writing orchestration plumbing.
 
-**As a** Workflow Author,  
-**I want** to add multiple identifiable tasks to a workflow,  
-**so that** I can represent a business process as a set of distinct steps.
+**Work journey — intended product experience**
 
-**Priority:** Must (Initial)
+```mermaid
+flowchart TD
+    A[Understand the business process] --> B[Break process into tasks]
+    B --> C[Author workflow in C#]
+    C --> D[Declare dependencies and task configuration]
+    D --> E[Engine validates definition]
+    E -->|Valid| F[Commit and deploy workflow code]
+    E -->|Invalid| G[Review validation feedback]
+    G --> C
+    F --> H[Workflow is available to the host application]
+```
 
-**Acceptance criteria**
-- A workflow can contain one or more tasks.
-- Each task has an identity within its workflow.
-- A task can be associated with an implemented task handler.
-- A developer can distinguish tasks in code, validation messages, and execution results.
-- Duplicate task identities within one workflow are rejected or reported as validation errors.
+**Responsibility boundary**
 
-### US-004 — Configure an individual task
+The Workflow Author owns the process structure and its orchestration rules. They do not implement every business operation inside the workflow definition or manage the engine's internal execution algorithm.
 
-**As a** Workflow Author,  
-**I want** to provide configuration or input values for an individual task,  
-**so that** the same task-handler implementation can be used with different workflow-specific settings.
+## 5. ACT-02 — Task Handler Developer
 
-**Priority:** Must (Initial)
+![Illustrative Task Handler Developer persona — developer focused on code](https://images.unsplash.com/photo-1737574994780-e31827afaed7?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=1200)
 
-**Acceptance criteria**
-- A task can receive the configuration required by its handler.
-- The engine makes the task's configured input available when the handler is invoked.
-- Invalid or missing required configuration is reported clearly.
-- Configuration for one task does not unintentionally overwrite another task's configuration.
+<sub>Illustrative stock photo, not a depiction of a real customer. Photo by <a href="https://unsplash.com/@litoondev?utm_source=distributed_workflow_engine&utm_medium=referral">litoon dev</a> on <a href="https://unsplash.com/photos/a-man-sitting-in-front-of-a-laptop-computer-GEEiLxzPdGE">Unsplash</a>. Used under the <a href="https://unsplash.com/license">Unsplash License</a>.</sub>
 
-### US-005 — Express dependencies between tasks
+**Profile and background**
 
-**As a** Workflow Author,  
-**I want** to declare dependencies between tasks,  
-**so that** the engine knows which tasks must complete successfully before another task becomes eligible to execute.
+A software developer who specializes in implementing an individual operation that a workflow needs to perform. This person understands the operation's inputs, outputs, business rules, and interaction with external services. They may work on reusable task-handler libraries.
 
-**Priority:** Must (Initial)
+**What this actor does**
+- Implements the code that performs one task's business or technical operation.
+- Defines the inputs the operation requires and the result it returns.
+- Handles expected outcomes and reports unexpected failures.
+- Makes the implementation available to workflow definitions through the engine's task-handler contract.
+- Tests the operation independently and maintains it when its dependencies or rules change.
 
-**Acceptance criteria**
-- A task can declare one or more prerequisite tasks.
-- A task with no prerequisites can be identified as an initial task.
-- The engine recognizes a task as eligible only when its prerequisites satisfy the workflow's dependency rule.
-- A workflow definition with a circular dependency is rejected before execution.
-- A reference to a task that does not exist is reported as a validation error.
+**Current pain points**
+- Business-operation code can become tightly coupled to orchestration and sequencing logic.
+- Similar operations may be reimplemented in multiple workflows or applications.
+- Error handling and result conventions can vary between teams.
+- Testing an operation may require setting up an entire application workflow.
 
-### US-006 — Pass data between dependent tasks
+**What success looks like**
+- The developer implements the operation without knowing or controlling the engine's scheduling internals.
+- The same handler can be reused by multiple workflow definitions where appropriate.
+- Inputs, results, and failures follow a clear contract.
+- The operation can be tested without executing an entire production workflow.
 
-**As a** Workflow Author,  
-**I want** to connect the output of one task to the input of a dependent task,  
-**so that** later steps can use information produced by earlier steps without embedding orchestration logic inside task handlers.
+**Work journey — intended product experience**
+
+```mermaid
+flowchart TD
+    A[Understand the operation to perform] --> B[Implement handler against engine contract]
+    B --> C[Define inputs, result, and failure behavior]
+    C --> D[Write focused tests]
+    D --> E[Register or expose handler to host application]
+    E --> F[Workflow Author references handler]
+    F --> G[Engine invokes handler during execution]
+```
 
-**Priority:** Should (Initial — subject to design)
+**Responsibility boundary**
 
-**Acceptance criteria**
-- The workflow model can represent a data relationship between a prerequisite task's result and a dependent task's input.
-- The dependent task receives the relevant value only after the prerequisite task has completed successfully.
-- Missing, incompatible, or unavailable values are reported clearly.
-- The data-passing model does not require one task handler to directly invoke another task handler.
+The Task Handler Developer owns the operation performed by a task. They do not own the overall business-process sequence, dependency graph, or workflow-level execution lifecycle.
 
-**Open point:** The type system and mapping syntax for task inputs and outputs must be designed before this story becomes a final requirement.
+## 6. ACT-03 — Host Application Integrator
 
-## 5. Epic B — Implement and Reuse Task Handlers
+![Illustrative Host Application Integrator persona — developer working in a modern office](https://images.unsplash.com/photo-1742119971773-57e0131095b0?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=1200)
 
-### US-007 — Implement a custom task handler
+<sub>Illustrative stock photo, not a depiction of a real customer. Photo by <a href="https://unsplash.com/">Sabbir Ahmed</a> on <a href="https://unsplash.com/photos/a-man-works-on-a-laptop-in-an-office-eJGDiWcssEk">Unsplash</a>. Used under the <a href="https://unsplash.com/license">Unsplash License</a>.</sub>
 
-**As a** Task Handler Developer,  
-**I want** to implement a task handler through a documented engine contract,  
-**so that** I can add application-specific operations without changing the engine's orchestration internals.
+**Profile and background**
 
-**Priority:** Must (Initial)
+A .NET application or platform developer responsible for connecting the workflow engine to an existing application. This person focuses on application composition, startup, configuration, lifecycle, and invocation rather than defining the business sequence or implementing each task operation.
 
-**Acceptance criteria**
-- A developer can implement a new task handler using the supported extension contract.
-- The handler can receive the input required to perform its operation.
-- The handler can return a result or report a failure.
-- The handler does not need to manage the workflow's dependency graph.
-- The handler contract is documented and can be covered by automated tests.
+**What this actor does**
+- Adds the engine to the .NET application's dependencies.
+- Configures and initializes the engine as part of the application lifecycle.
+- Makes workflow definitions and required task handlers available to the engine.
+- Invokes a known workflow when the application's business logic requires it.
+- Passes required workflow input and handles the returned execution reference or result.
+- Coordinates configuration across development, test, and production environments.
 
-### US-008 — Register task handlers with the engine
+**Current pain points**
+- Teams build custom orchestration plumbing for each application.
+- Integrating workflow code can create tight coupling between application code and execution internals.
+- Startup, configuration, and handler registration can be inconsistent.
+- The application needs a predictable way to start work and identify the resulting execution.
 
-**As a** Host Application Integrator,  
-**I want** to make the required task handlers available to the engine,  
-**so that** workflow definitions can resolve and execute their referenced handlers.
+**What success looks like**
+- The engine can be integrated through a clear .NET contract.
+- The application can start a known workflow without implementing dependency management itself.
+- The application receives a usable execution reference and understands how to handle the outcome.
+- Integration requires less custom infrastructure and less duplicated glue code.
 
-**Priority:** Must (Initial)
+**Work journey — intended product experience**
 
-**Acceptance criteria**
-- The host application can register or otherwise provide the handlers required by its workflow definitions.
-- The engine can identify when a required handler is unavailable.
-- An unavailable handler is reported before execution where the definition/registration model permits validation.
-- Handler registration does not require the host application to modify the engine's internal scheduling logic.
+```mermaid
+flowchart TD
+    A[Add engine dependency to .NET application] --> B[Configure engine and lifecycle]
+    B --> C[Make definitions and handlers available]
+    C --> D[Application requests a workflow execution]
+    D --> E[Engine accepts or rejects the request]
+    E -->|Accepted| F[Integrator receives execution reference]
+    E -->|Rejected| G[Integrator receives actionable error]
+    F --> H[Application correlates execution with its business request]
+```
 
-### US-009 — Reuse task handlers across workflows
+**Responsibility boundary**
 
-**As a** Task Handler Developer,  
-**I want** a task-handler implementation to be reusable across multiple workflow definitions,  
-**so that** common operations do not need to be duplicated.
+The Host Application Integrator owns the connection between the host application and the engine. They do not author the workflow's business sequence or implement the business operation performed by each task.
 
-**Priority:** Should (Initial)
+## 7. ACT-04 — Workflow Operations Engineer
 
-**Acceptance criteria**
-- A handler can be referenced by more than one workflow definition.
-- Each workflow can supply its own task configuration.
-- One workflow's task configuration or execution result does not leak into another workflow's execution.
-- The lifecycle and state-isolation rules for handler instances are documented.
+![Illustrative Workflow Operations Engineer persona — IT professional at a computer](https://images.unsplash.com/photo-1631624222568-6619ce21a683?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=1200)
 
-## 6. Epic C — Validate Workflow Definitions
+<sub>Illustrative stock photo, not a depiction of a real customer. Photo by <a href="https://unsplash.com/@proggga?utm_source=distributed_workflow_engine&utm_medium=referral">Mikhail Fesenko</a> on <a href="https://unsplash.com/photos/a-man-sitting-at-a-computer-with-headphones-on-aVEaY6hWlCo">Unsplash</a>. Used under the <a href="https://unsplash.com/license">Unsplash License</a>.</sub>
 
-### US-010 — Validate a workflow before it executes
+**Profile and background**
 
-**As a** Workflow Author,  
-**I want** workflow definitions to be validated before execution,  
-**so that** structural problems are detected before they cause partial or confusing runtime behavior.
+An application support, reliability, or operations engineer responsible for understanding the behavior of workflows running in an application environment. This person may not have authored the workflow or written the task handlers. Their job is to diagnose execution outcomes and provide actionable information to the team responsible for the application.
 
-**Priority:** Must (Initial)
+**What this actor does**
+- Uses an execution reference or application context to locate a workflow run.
+- Checks the overall execution state and task-level outcomes.
+- Identifies which task failed, was skipped, or did not start.
+- Reviews timestamps and relevant failure details.
+- Correlates the workflow execution with application logs and an incident.
+- Shares a clear diagnosis with the responsible development team.
 
-**Acceptance criteria**
-- The engine validates the workflow structure at the defined validation point.
-- Validation checks include duplicate task identities, missing task references, circular dependencies, and unavailable handlers where resolvable.
-- A workflow that fails validation is not started.
-- A valid workflow can proceed to the execution lifecycle.
+**Current pain points**
+- Execution information can be spread across logs from several components.
+- It can be difficult to determine which step failed and which steps depended on it.
+- Operators may need to ask developers to reconstruct an execution from source code and log fragments.
+- Lack of consistent execution identifiers increases investigation time.
 
-**Open point:** Whether validation happens at application startup, registration time, execution request time, or more than one of these points remains to be decided.
+**What success looks like**
+- The operator can locate an execution and understand its progress.
+- The failed task and its failure context are identifiable.
+- Tasks that did not run are distinguishable from tasks that succeeded.
+- The operator can provide a useful diagnosis without manually reconstructing the entire workflow.
 
-### US-011 — Receive actionable validation feedback
+**Work journey — intended product experience**
 
-**As a** Workflow Author,  
-**I want** validation failures to identify the affected workflow or task and explain the problem,  
-**so that** I can correct a definition without debugging the engine internals.
+```mermaid
+flowchart TD
+    A[Receive execution reference or incident context] --> B[Locate workflow execution]
+    B --> C[Review workflow and task states]
+    C --> D{Did a task fail or behave unexpectedly?}
+    D -->|No| E[Confirm execution outcome]
+    D -->|Yes| F[Inspect affected task and failure details]
+    F --> G[Correlate relevant diagnostics]
+    G --> H[Share diagnosis with development team]
+```
 
-**Priority:** Must (Initial)
+**Responsibility boundary**
 
-**Acceptance criteria**
-- A validation result identifies the workflow being validated.
-- Where applicable, the result identifies the affected task or dependency.
-- The result explains why the definition is invalid.
-- Multiple independent validation problems can be reported together where practical.
-- Validation feedback does not expose sensitive runtime data.
+The Workflow Operations Engineer owns execution diagnosis and operational understanding. They do not change workflow definitions or modify task-handler business logic as part of the normal monitoring responsibility.
 
-## 7. Epic D — Integrate and Start Workflows
+**Product implication to validate:** The engine must provide an inspectable execution outcome and useful diagnostic context. The exact mechanism—programmatic inspection, structured logs, or a later operations interface—has not yet been selected.
 
-### US-012 — Integrate the engine into a .NET host application
+---
 
-**As a** Host Application Integrator,  
-**I want** to configure and initialize the engine from my .NET application,  
-**so that** the application can use workflow orchestration as a managed capability.
+## 8. User stories
 
-**Priority:** Must (Initial)
+The stories use the standard format:
 
-**Acceptance criteria**
-- The engine can be initialized as part of a .NET host application's setup.
-- Required workflow definitions and task handlers can be made available to the engine.
-- Configuration errors are reported clearly.
-- The integration contract documents which lifecycle responsibilities belong to the host and which belong to the engine.
+**As a [user], I want [capability], so that [benefit].**
 
-**Open point:** The exact hosting and dependency-injection mechanism is a design decision, not fixed by this story.
+Acceptance criteria are deliberately brief at this stage. Detailed main flows, alternate flows, exception flows, and test scenarios will be written during use-case and requirements work.
 
-### US-013 — Start a workflow from application code
+### Epic A — Author and maintain workflow definitions
 
-**As a** Host Application Integrator,  
-**I want** to start a defined workflow programmatically from the host application,  
-**so that** application behavior can trigger the required process without a client managing the workflow definition.
+#### US-001 — Define a workflow in C# code
 
-**Priority:** Must (Initial)
+As a Workflow Author, I want to define a workflow in C# code, so that I can maintain the process alongside my application code instead of writing custom orchestration logic for every process.
 
-**Acceptance criteria**
-- The host application can request execution of a workflow that is available to the engine.
-- The request identifies the workflow to execute.
-- The request can provide the workflow-level input/context required by the definition.
-- An unknown or unavailable workflow is reported clearly.
-- Starting an execution does not require a client-facing workflow-definition API.
+**Acceptance:** A developer can express a named workflow and its tasks in the supported C# authoring model.
 
-### US-014 — Receive an execution identifier
+#### US-002 — Organize a workflow into identifiable tasks
 
-**As a** Host Application Integrator,  
-**I want** the engine to return an execution identifier when a workflow is accepted for execution,  
-**so that** I can refer to and inspect that particular run.
+As a Workflow Author, I want to divide a workflow into uniquely identifiable tasks, so that each process step is clear, understandable, and independently configurable.
 
-**Priority:** Must (Initial)
+**Acceptance:** A workflow can contain multiple tasks, and validation identifies duplicate task identifiers.
 
-**Acceptance criteria**
-- Each accepted workflow execution receives a unique execution identifier.
-- The identifier is returned to the caller through the execution contract.
-- The identifier can be used to retrieve information about that execution.
-- Different executions of the same workflow can be distinguished.
+#### US-003 — Declare task dependencies
 
-## 8. Epic E — Execute Tasks and Manage Execution State
+As a Workflow Author, I want to declare which tasks depend on other tasks, so that execution order is explicit and I do not have to manually coordinate task sequencing.
 
-### US-015 — Execute tasks in dependency order
+**Acceptance:** A task can reference prerequisite tasks, and invalid or circular dependencies are reported.
 
-**As a** Workflow Author,  
-**I want** the engine to execute tasks in an order that respects their dependencies,  
-**so that** a task does not run before its prerequisites have succeeded.
+#### US-004 — Configure task inputs
 
-**Priority:** Must (Initial)
+As a Workflow Author, I want to configure the inputs required by each task, so that I can use the same task handler in different workflows or with different values.
 
-**Acceptance criteria**
-- A task does not begin until all required prerequisite tasks have succeeded.
-- Tasks are executed according to a dependency-valid order.
-- The initial implementation follows the agreed sequential-execution baseline.
-- The engine does not require a distributed worker cluster to execute the initial workflow.
-- The behavior for tasks that are independent of a failed task is defined explicitly before implementation.
+**Acceptance:** Task configuration is associated with the intended task and is available when that task is invoked.
 
-**Open point:** The precise ordering rule for multiple simultaneously eligible tasks must be documented. The initial story does not promise parallel execution.
+#### US-005 — Connect task outputs to later tasks
 
-### US-016 — Track workflow-level execution status
+As a Workflow Author, I want to make a task's output available to its dependent tasks, so that information can move through a workflow without manually wiring every step together in application code.
 
-**As a** Workflow Operator,  
-**I want** to see the overall state of a workflow execution,  
-**so that** I can determine whether it is waiting, running, completed, or failed.
+**Acceptance:** The workflow definition can express an output-to-input relationship; type and mapping rules will be specified during detailed requirements.
 
-**Priority:** Must (Initial)
+#### US-006 — Get useful feedback about an invalid definition
 
-**Acceptance criteria**
-- An execution has a workflow-level status.
-- The status changes as the execution moves through its lifecycle.
-- A successfully finished workflow is distinguishable from a failed workflow.
-- The status can be retrieved using the execution identifier.
-- The allowed status values and transitions are documented.
+As a Workflow Author, I want the engine to identify problems in a workflow definition, so that I can correct the process before an invalid workflow is executed.
 
-**Candidate states for review:** Pending, Running, Completed, Failed. These names and transitions are proposals, not yet finalized.
+**Acceptance:** Validation feedback identifies the affected workflow or task and explains the structural problem.
 
-### US-017 — Track task-level execution status
+### Epic B — Implement reusable task behavior
 
-**As a** Workflow Operator,  
-**I want** to inspect the state of each task in an execution,  
-**so that** I can understand how far the workflow progressed and which step needs attention.
+#### US-007 — Implement a task handler through a clear contract
 
-**Priority:** Must (Initial)
+As a Task Handler Developer, I want to implement a task handler through a documented contract, so that I can add business operations without having to understand or modify the engine's orchestration internals.
 
-**Acceptance criteria**
-- Each task execution has an identifiable status.
-- The operator can distinguish tasks that have not started from tasks that are running or finished.
-- A failed task can be identified.
-- A task that did not execute because of dependency or workflow failure is distinguishable from a task that succeeded.
-- Task-level status is associated with the workflow execution identifier.
+**Acceptance:** A handler can receive task input and return a result or report a failure through the supported contract.
 
-### US-018 — Record task results and execution details
+#### US-008 — Make a task handler available to workflows
 
-**As a** Workflow Operator,  
-**I want** completed task results and relevant execution details to be recorded,  
-**so that** I can understand what each step produced and investigate the overall outcome.
+As a Task Handler Developer, I want to register or expose my task handler to the engine, so that workflow definitions can use the operation without custom invocation code.
 
-**Priority:** Should (Initial)
+**Acceptance:** The engine can resolve a handler referenced by a workflow and reports when a required handler is unavailable.
 
-**Acceptance criteria**
-- The engine captures the outcome of each completed task to the extent required by the workflow contract.
-- Task results are associated with the correct task execution and workflow execution.
-- The operator can retrieve the information through the supported inspection mechanism.
-- Result retention, size limits, and sensitive-data handling are defined before production use.
+#### US-009 — Reuse a handler across workflow definitions
 
-## 9. Epic F — Handle and Diagnose Failures
+As a Task Handler Developer, I want to reuse the same handler in multiple workflows, so that I do not have to duplicate and maintain equivalent business-operation code.
 
-### US-019 — Record task failures
+**Acceptance:** A handler can be referenced by multiple workflows without unintended sharing of task-specific input, result, or execution state.
 
-**As a** Workflow Operator,  
-**I want** the engine to record when a task fails and provide useful failure information,  
-**so that** I can identify the cause without reproducing every execution.
+#### US-010 — Test task behavior independently
 
-**Priority:** Must (Initial)
+As a Task Handler Developer, I want to test my handler independently of the entire workflow, so that I can verify its business behavior quickly and isolate defects from orchestration problems.
 
-**Acceptance criteria**
-- A handler failure is associated with the task and workflow execution that produced it.
-- The engine records an error category or failure outcome and useful diagnostic detail.
-- The failure is reflected in the task's execution status.
-- Sensitive information is not exposed indiscriminately in diagnostic output.
-- An unexpected handler exception does not leave the execution appearing successfully completed.
+**Acceptance:** The handler contract supports focused tests without requiring a full host application execution.
 
-### US-020 — Prevent dependent tasks from running after a prerequisite failure
+### Epic C — Integrate and invoke the engine
 
-**As a** Workflow Author,  
-**I want** the engine to respect dependency rules when a prerequisite task fails,  
-**so that** later tasks do not run with missing or invalid prerequisite results.
+#### US-011 — Integrate the engine into a .NET application
 
-**Priority:** Must (Initial)
+As a Host Application Integrator, I want to configure and initialize the workflow engine in my .NET application, so that I can use a consistent orchestration capability instead of building and maintaining custom execution infrastructure.
 
-**Acceptance criteria**
-- A dependent task does not start unless its required prerequisites have succeeded.
-- The engine records why the dependent task did not execute.
-- The overall workflow outcome cannot be reported as successfully completed when a required task has failed.
-- The policy for unrelated branches after a task failure is explicit and testable.
+**Acceptance:** A host application can initialize the engine and make the required workflow definitions and handlers available through a documented .NET integration model.
 
-**Open point:** Fail-fast behavior versus continuing independent branches is a product decision to settle through use cases and requirements.
+#### US-012 — Start a known workflow from application code
 
-### US-021 — Correlate execution diagnostics
+As a Host Application Integrator, I want to start a registered workflow from my application code, so that the application can trigger a business process without implementing task sequencing itself.
 
-**As a** Workflow Operator,  
-**I want** logs and diagnostic information to include workflow, execution, and task context,  
-**so that** I can trace an issue across the steps of one execution.
+**Acceptance:** The host can request execution of a known workflow and receive a clear response when the workflow is unknown or unavailable.
 
-**Priority:** Should (Initial)
+#### US-013 — Receive a reference to a workflow execution
 
-**Acceptance criteria**
-- Diagnostic events can be associated with a workflow execution.
-- Where an event relates to a task, the task identity is included.
-- The execution identifier is consistent across relevant events.
-- Diagnostics provide enough context to investigate failures without requiring verbose logging of sensitive inputs or outputs.
+As a Host Application Integrator, I want to receive a unique execution reference when a workflow is accepted, so that I can correlate the workflow run with the application request that started it.
 
-## 10. Future Stories — Explicitly Outside the Initial Release
+**Acceptance:** Each accepted execution has a unique reference that can be used to inspect its outcome.
 
-These stories capture plausible future capabilities. They are not commitments for the first implementation and must be refined after the initial execution model is understood.
+#### US-014 — Pass the required context to a workflow
 
-### FUT-001 — Configure automatic retries
+As a Host Application Integrator, I want to pass the input or business context required by a workflow, so that the engine can execute the defined process for the correct application request.
 
-**As a** Workflow Author,  
-**I want** to configure retry rules for eligible task failures,  
-**so that** transient errors can be recovered from without manual intervention.
+**Acceptance:** The execution request can carry the defined workflow input, and invalid required input is reported clearly.
 
-### FUT-002 — Retry or resume a failed execution
+### Epic D — Execute and understand workflow outcomes
 
-**As a** Workflow Operator,  
-**I want** to retry or resume an execution from an explicitly supported point,  
-**so that** I can recover from a failure without unnecessarily repeating completed work.
+#### US-015 — Execute tasks according to their dependencies
 
-### FUT-003 — Cancel a running execution
+As a Workflow Author, I want the engine to invoke tasks only when their prerequisites have succeeded, so that the process follows the dependency rules I defined instead of relying on manual sequencing.
 
-**As a** Workflow Operator,  
-**I want** to request cancellation of a running workflow,  
-**so that** unwanted or obsolete work can be stopped safely.
+**Acceptance:** No task starts before its required prerequisites succeed; the initial execution model will be explicitly defined before implementation.
 
-### FUT-004 — Recover execution state after a process restart
+#### US-016 — Inspect the overall execution state
 
-**As a** Workflow Operator,  
-**I want** execution state to be recoverable after an application or engine restart,  
-**so that** work is not silently lost when the host process stops unexpectedly.
+As a Workflow Operations Engineer, I want to inspect the overall state of a workflow execution, so that I can quickly determine whether the process is pending, running, completed, or failed.
 
-### FUT-005 — Execute independent tasks concurrently
+**Acceptance:** The execution outcome can be retrieved using its execution reference, with the final status distinguishable from an in-progress status.
 
-**As a** Workflow Author,  
-**I want** independent tasks to be eligible for concurrent execution,  
-**so that** workflows can complete more quickly when their dependency graph allows it.
+#### US-017 — Identify the state of each task
 
-### FUT-006 — Manage workflow definitions through a client-facing API
+As a Workflow Operations Engineer, I want to inspect the state of each task in an execution, so that I can identify the step that failed or did not run without reconstructing the process manually.
 
-**As a** Client Application Developer,  
-**I want** to create, add, or modify workflow definitions through an API/plugin,  
-**so that** client applications can manage workflows without requiring a developer to change and redeploy C# code.
+**Acceptance:** Task outcomes are associated with the correct workflow execution and distinguish success, failure, and non-execution.
 
-**Release boundary:** This story requires a separately designed API/plugin capability, including authorization, validation, definition versioning, compatibility, and audit behavior.
+#### US-018 — Understand why an execution failed
 
-### FUT-007 — Trigger workflows through schedules or external events
+As a Workflow Operations Engineer, I want to inspect useful failure details and execution context, so that I can identify the likely cause and provide actionable information to the development team.
 
-**As a** Host Application Integrator,  
-**I want** a workflow to start from a configured schedule or supported external event,  
-**so that** workflows can run without a direct application-code invocation at that moment.
+**Acceptance:** Failure information identifies the affected workflow and task and includes relevant diagnostic detail without indiscriminately exposing sensitive data.
 
-## 11. Cross-Story Decisions to Resolve
+#### US-019 — Correlate workflow diagnostics
 
-The following questions affect multiple stories and should be answered through use cases and requirements before architecture decisions are finalized.
+As a Workflow Operations Engineer, I want workflow and task diagnostics to share a consistent execution reference, so that I can trace related events without manually matching unrelated log entries.
 
-1. **Workflow registration:** Are definitions registered during host startup, loaded on demand, or supported in both ways?
-2. **Authoring model:** What is the simplest C# authoring experience that remains readable and testable?
-3. **Task identity:** Are task identifiers unique only within a workflow or across the whole host application?
-4. **Data flow:** How are task outputs mapped to dependent task inputs, and how is type compatibility validated?
-5. **Execution semantics:** What is the exact order when multiple tasks are eligible?
-6. **Failure policy:** Does one task failure stop the entire workflow, or can independent branches continue?
-7. **Execution state:** Which statuses exist, and which transitions are valid?
-8. **Inspection:** What is the minimum execution information available to the host and operator?
-9. **State retention:** Which definitions, results, and execution details must be retained, and for how long?
-10. **Host lifecycle:** What should happen to running executions during a graceful host shutdown?
-11. **Security and data exposure:** Which task inputs, outputs, and error details may appear in logs or inspection results?
+**Acceptance:** Relevant diagnostic events can be correlated by execution reference and, where applicable, task identity.
 
-## 12. Traceability to Next Activities
+---
 
-- These stories identify user goals and candidate product capabilities.
-- The next activity will expand important stories into use cases with main flows, alternate flows, exception paths, preconditions, and postconditions.
+## 9. Future user capabilities — not part of the initial release
+
+These are potential future users or capabilities. They must not be treated as commitments for the initial code-first release.
+
+### FUT-001 — Client Application Developer: manage workflow definitions through an API/plugin
+
+As a Client Application Developer, I want to create, add, or modify workflow definitions through an authorized API/plugin, so that client applications can manage workflows without changing and redeploying C# code.
+
+### FUT-002 — Workflow Author: configure retry behavior
+
+As a Workflow Author, I want to define retry rules for eligible task failures, so that transient failures can be handled without manually restarting the whole process.
+
+### FUT-003 — Workflow Operations Engineer: retry or resume an execution
+
+As a Workflow Operations Engineer, I want to retry or resume a failed execution from a supported point, so that recoverable failures require less manual intervention.
+
+### FUT-004 — Workflow Operations Engineer: cancel an execution
+
+As a Workflow Operations Engineer, I want to request cancellation of a running workflow, so that obsolete or unwanted work can be stopped through a controlled process.
+
+### FUT-005 — Workflow Operations Engineer: recover after a host restart
+
+As a Workflow Operations Engineer, I want execution state to be recoverable after an application restart, so that interrupted work is not silently lost.
+
+### FUT-006 — Workflow Author: run independent tasks concurrently
+
+As a Workflow Author, I want independent tasks to be eligible for concurrent execution, so that workflows can complete faster when their dependencies allow it.
+
+### FUT-007 — Workflow Author: trigger workflows on schedules or events
+
+As a Workflow Author, I want a workflow to be triggered by a configured schedule or supported external event, so that recurring or event-driven work does not require a direct application-code trigger each time.
+
+### FUT-008 — Workflow Author: use a visual workflow designer
+
+As a Workflow Author, I want to construct and review workflow definitions through a visual designer, so that I can understand complex process relationships more easily without manually reading every definition.
+
+---
+
+## 10. Actor-to-story coverage
+
+| Actor | Stories covered | Distinct product responsibility |
+|---|---|---|
+| Workflow Author | US-001 to US-006, US-015 | Defines the process structure and dependency rules |
+| Task Handler Developer | US-007 to US-010 | Implements and reuses the operation performed by a task |
+| Host Application Integrator | US-011 to US-014 | Integrates the engine and initiates executions |
+| Workflow Operations Engineer | US-016 to US-019 | Inspects execution outcomes and diagnoses problems |
+
+Every initial-release story is assigned to one of these user roles. Host applications, databases, external services, and internal engine components are dependencies or parts of the system model—not actors in this user-story catalogue.
+
+## 11. Questions to resolve in use-case and requirements work
+
+1. When and how are code-defined workflows registered and validated?
+2. Can a workflow be built in memory by application code, or must it be registered before execution?
+3. How are task inputs and outputs typed and mapped?
+4. What happens to independent branches when one task fails?
+5. What are the exact workflow and task execution states and transitions?
+6. What is the minimum execution information an operations engineer can inspect in the first release?
+7. Does execution state need to survive a host process restart in the initial release?
+8. What is the required lifecycle behavior during graceful host shutdown?
+
+## 12. How this document will be used
+
+- Use cases will expand the important stories into main flows, alternate flows, exception paths, preconditions, and postconditions.
 - Functional requirements will be derived from the agreed stories and use cases.
-- Non-functional requirements will be captured as cross-cutting constraints and measurable scenarios. Use cases can reference those constraints, but use cases are not a substitute for non-functional requirements.
-- Architecture characteristics will be selected only after the relevant requirements and operational constraints are understood.
+- Non-functional requirements will be captured as explicit constraints and measurable quality scenarios; they are not replaced by user stories or use cases.
+- Architecture characteristics and architecture decisions will be derived only after the user needs and requirements are sufficiently clear.
+
+## 13. Image credits and usage note
+
+The persona images are illustrative stock photographs from Unsplash. They do not represent actual interviewed users or validated customer research. Each image credit links to the photographer and original photo page. The images are used under the [Unsplash License](https://unsplash.com/license), which permits free use subject to its terms.
