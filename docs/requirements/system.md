@@ -241,7 +241,159 @@ The Health Monitoring Desktop Tool remains responsible for:
 
 The Distributed Workflow Engine is responsible for coordinating the defined sequence of task handlers, applying dependency rules, tracking execution outcomes, and making those outcomes inspectable.
 
-## 5. System boundary
+
+## 5. A simple analogy: the restaurant kitchen
+
+A useful way to understand the Distributed Workflow Engine is to compare it with a restaurant kitchen.
+
+Imagine a restaurant receives an order. Preparing it requires several activities: preparing ingredients, cooking, assembling, checking, and packaging. Some activities must happen before others. Someone must coordinate the work so that the right activity happens at the right time.
+
+| Restaurant kitchen | Distributed Workflow Engine |
+|---|---|
+| Recipe or preparation plan | **Workflow definition** — describes tasks and their relationships |
+| Kitchen station or cook performing one operation | **Task handler** — application code that performs one task |
+| Kitchen manager coordinating preparation | **Workflow engine** — validates the plan, determines which task is eligible, invokes handlers, and tracks progress |
+| One customer's order / order ticket | **Workflow execution** — one run of a workflow definition |
+| Order preparation status | **Execution state** — workflow-level and task-level outcomes |
+| Completed or failed preparation step | **Task outcome** — success or failure reported by a handler |
+
+### How the analogy works
+
+**Without a workflow engine:** Each application is like a restaurant where every chef has to coordinate the whole kitchen while also preparing the food. The preparation order, checks, exception handling, and order status are handled through custom code. As the process grows, coordination logic becomes difficult to maintain.
+
+**With a workflow engine:** The developer defines the preparation plan once. The application supplies the operations that perform the work. The engine acts like the kitchen manager: it follows declared dependencies, calls the appropriate task handlers, receives their outcomes, and records the progress of that order.
+
+A kitchen should not assemble a dish before its required cooking step has completed. Similarly, the engine should not start a dependent task until its prerequisite has succeeded.
+
+### One order versus the reusable recipe
+
+A recipe is not the same as an order being prepared:
+
+- **Workflow definition = recipe:** the reusable plan.
+- **Workflow execution = one order:** one particular run of that plan, with its own execution identity and outcomes.
+
+The same workflow definition can be executed many times with different input. Each execution is tracked separately.
+
+### What the analogy does and does not mean
+
+The kitchen manager does not cook every dish. Likewise, the engine does not perform the application's business operations. Task handlers do that work; the engine coordinates them.
+
+The engine also does not invent the business process. Developers define the process and its dependencies. The engine follows those rules and manages the execution.
+
+This analogy explains orchestration; it does not prescribe a particular technical architecture.
+
+## 6. Reference products and related tools
+
+The project is informed by existing workflow and execution tools. They provide useful examples of established concepts and help clarify what this project is—and is not—trying to build.
+
+These products are not all direct competitors. Some are close workflow-engine references, while others are adjacent tools that demonstrate only part of the idea.
+
+### 6.1 Elsa Workflows — closest .NET reference
+
+[Elsa Workflows](https://docs.elsaworkflows.io/) is an open-source set of .NET libraries that adds workflow capabilities to .NET applications. Its documentation describes defining workflows programmatically in .NET code, visually through Elsa Studio, or declaratively using JSON. It also supports extensibility through custom activities.
+
+**What is relevant to our project**
+- Workflows are made from reusable activities.
+- Developers can define workflows in .NET code.
+- The engine executes the workflow structure.
+- Custom activities can represent application-specific operations.
+
+**How it relates to our initial scope**
+
+Elsa is a close reference for embedding workflow capabilities in .NET software. It is broader than the first milestone planned for this project, which is deliberately limited to a code-first engine and its core execution model. We are not attempting to reproduce Elsa's visual designer or its full feature set.
+
+Official reference: [Elsa Workflows documentation](https://docs.elsaworkflows.io/).
+
+### 6.2 Temporal — code-first workflow and execution reference
+
+[Temporal](https://docs.temporal.io/) is a workflow orchestration and durable-execution platform. Its documentation distinguishes a **Workflow Definition** (the code describing the process) from a **Workflow Execution** (one particular run). Individual operations can be implemented as Activities and invoked as steps in a workflow.
+
+Temporal also provides durable execution capabilities, including persisted execution history and recovery behavior that go beyond the initial scope of this project.
+
+**What is relevant to our project**
+- A workflow is defined in code.
+- Individual operations are separated into activities.
+- A workflow definition can be executed many times.
+- Each execution has its own identity and lifecycle.
+- The runtime coordinates steps and collects their results.
+
+**How it relates to our initial scope**
+
+Temporal is a strong conceptual reference for code-defined workflows, task/activity boundaries, and the difference between a reusable definition and an individual execution. However, Temporal is a mature durable-execution platform. The first version of our project does not promise Temporal's distributed workers, durable recovery, event history, or automatic retry guarantees.
+
+Official references: [Temporal Workflows](https://docs.temporal.io/workflows), [Temporal Activities](https://docs.temporal.io/activities), and [Durable Execution](https://docs.temporal.io/durable-execution).
+
+### 6.3 Hangfire — related .NET background-job reference
+
+[Hangfire](https://docs.hangfire.io/en/latest/) is a .NET framework for running method calls as background jobs. Its documented job types include fire-and-forget, delayed, and recurring jobs, with processing and storage components.
+
+**What is relevant to our project**
+- A developer can submit method-based work for execution.
+- Jobs have identifiable processing and lifecycle information.
+- Background execution is separated from the original request path.
+
+**How it differs from our initial focus**
+
+Hangfire is primarily a background-job processing framework. Our project focuses on defining a multi-step workflow and coordinating tasks according to dependencies between them. Hangfire is therefore an adjacent reference, not a one-to-one comparison.
+
+Official reference: [Hangfire documentation](https://docs.hangfire.io/en/latest/).
+
+### 6.4 Simulink — visual block-diagram analogy, not a direct competitor
+
+[MathWorks Simulink](https://www.mathworks.com/products/simulink.html) is a graphical modeling and simulation environment. Users build block diagrams by connecting blocks; the blocks and signal connections describe a model that the simulation engine evaluates.
+
+**What is visually similar**
+- A process or model is represented as connected blocks.
+- Individual blocks represent operations or components.
+- Connections express relationships between blocks.
+- A runtime engine interprets or evaluates the resulting model.
+
+**How it differs**
+
+Simulink is designed for model-based design and simulation of dynamic systems. Its blocks represent model components and its connections carry signals. The Distributed Workflow Engine is intended to coordinate application task handlers and manage workflow executions. It is not a mathematical modeling or simulation tool.
+
+Simulink is useful as a visual analogy for understanding blocks and connections, but it should not be described as a direct competitor to this project.
+
+Official references: [Simulink models and block diagrams](https://www.mathworks.com/help/simulink/slref/simulink-concepts-models.html) and [Connecting blocks](https://www.mathworks.com/help/simulink/ug/connect-blocks.html).
+
+### 6.5 Comparison at a glance
+
+| Product / tool | Main purpose | Useful concept to learn | Relationship to this project |
+|---|---|---|---|
+| Elsa Workflows | Workflow capabilities for .NET applications | .NET workflow definitions, activities, extensibility, code and visual authoring | Closest .NET reference |
+| Temporal | Workflow orchestration and durable execution | Workflow definitions, executions, activities, execution history and recovery | Closest broader orchestration reference |
+| Hangfire | .NET background job processing | Method invocation as jobs, job lifecycle, delayed and recurring execution | Adjacent background-processing reference |
+| Simulink | Visual modeling and simulation of dynamic systems | Blocks, connections, and an engine that evaluates a connected model | Visual analogy, not a direct competitor |
+
+## 7. How our initial project is different
+
+We should be precise here: Elsa and Temporal already provide mature workflow capabilities. This project is not claiming to be more capable or to replace them. The purpose is to build and understand a focused workflow engine, making its requirements, execution behavior, and architectural decisions explicit.
+
+The initial project scope is:
+
+- **Code-first:** developers define workflows in C#.
+- **.NET-focused:** the initial engine is designed to be integrated with a .NET host application.
+- **Modular monolith:** the first implementation does not require a distributed deployment.
+- **Task-handler based:** application code implements individual operations; the engine coordinates their invocation.
+- **Dependency-aware:** the workflow definition describes which tasks depend on which other tasks.
+- **Execution-aware:** the engine tracks workflow-level and task-level outcomes so that a run can be understood.
+- **Intentionally limited:** the first version focuses on the core definition, validation, coordination, invocation, and tracking lifecycle.
+
+| Capability | Initial project scope | Reference products |
+|---|---|---|
+| Define workflows in code | Planned | Supported in Elsa and Temporal |
+| Reusable task/activity implementations | Planned | Supported through activities in Elsa and Temporal |
+| Dependency-aware execution | Core requirement to define and implement | Supported by workflow models, with different execution semantics |
+| Track individual executions | Core requirement to define and implement | Supported, with richer execution facilities in mature platforms |
+| Visual designer | Not in initial scope | Elsa provides a visual designer; Simulink is visual-first |
+| Client-facing workflow-definition API | Not in initial scope | Capabilities vary by platform |
+| Durable recovery across process/machine failures | Not promised in initial scope | A core capability of Temporal's durable-execution model |
+| Distributed worker execution | Not in initial scope | Supported by platforms such as Temporal and broader Elsa deployments |
+
+The comparison is about scope, not a statement that the tools are interchangeable. Their detailed capabilities, deployment models, and guarantees differ.
+
+## 8. System boundary
+
 
 The engine is a reusable capability within a larger application environment. The boundary is drawn around the responsibilities that should be shared across applications, not around every piece of software involved in a workflow.
 
@@ -318,7 +470,7 @@ These are high-level responsibilities, not finalized classes, projects, services
 
 The engine may use persistence, but the storage technology and guarantees are still open. The system boundary will be refined when requirements clarify which execution data must survive and how it is accessed.
 
-## 6. What the initial system does not do
+## 9. What the initial system does not do
 
 The initial release does not:
 
@@ -334,7 +486,7 @@ The initial release does not:
 
 These capabilities may be considered later if user needs and requirements justify them.
 
-## 7. Expected benefits and how to tell whether the system helps
+## 10. Expected benefits and how to tell whether the system helps
 
 The product should be judged by whether it reduces real developer and operator effort, not simply by whether it has a workflow abstraction.
 
@@ -349,7 +501,7 @@ The product should be judged by whether it reduces real developer and operator e
 
 These are intended benefits and candidate measures. Baselines and measurable targets will be defined after we understand the detailed user workflows and requirements.
 
-## 8. Assumptions and open questions
+## 11. Assumptions and open questions
 
 1. Are workflow definitions registered at host startup, loaded on demand, or supported in both ways?
 2. Can the host construct an in-memory workflow definition before execution, or must a definition be registered first?
@@ -364,7 +516,7 @@ These are intended benefits and candidate measures. Baselines and measurable tar
 
 These questions will be addressed through user stories, use cases, and functional and non-functional requirements before they become architecture decisions.
 
-## 9. How this system description will evolve
+## 12. How this system description will evolve
 
 This document describes the product concept and the initial system boundary. It is not the final architecture.
 
@@ -375,3 +527,19 @@ This document describes the product concept and the initial system boundary. It 
 - **During architecture design:** refine the internal blocks into logical components, define deployment choices, and record important trade-offs in ADRs.
 
 The diagrams are deliberately rough at this stage. They should be revised when validated user needs and requirements provide better information.
+
+
+## 13. Future scope — possibilities, not initial-release commitments
+
+The following ideas may be explored after the initial code-first engine is working and its requirements have been validated. They are not part of the current implementation commitment.
+
+- **Visual workflow designer:** a Simulink-like canvas where developers can arrange task blocks and define dependencies. It should produce the same underlying workflow definition model as code-first authoring rather than require a separate execution engine.
+- **Client-facing workflow management API/plugin:** allow authorized client applications to create, add, or modify workflow definitions. This requires separate decisions about authentication, authorization, validation, versioning, compatibility, and audit history.
+- **Distributed execution:** execute tasks using separate worker processes or machines if real throughput, isolation, or availability requirements justify it.
+- **Durable execution and recovery:** persist workflow progress and define restart/recovery semantics.
+- **Retry, resume, cancellation, and compensation:** define explicit failure-recovery behavior for appropriate task types and business processes.
+- **Parallel task execution:** allow independent tasks to execute concurrently when dependency rules permit and resource constraints are understood.
+- **Scheduling and event triggers:** start workflows from schedules or supported events rather than only from application code.
+- **Operational dashboard:** provide a dedicated user interface for inspecting and managing workflow executions if operational users demonstrate a need for it.
+
+Future capabilities should be prioritized from user pain points and measurable requirements. They should not be added simply to match the feature lists of existing platforms.
