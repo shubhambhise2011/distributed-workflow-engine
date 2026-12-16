@@ -1,7 +1,7 @@
 # Use Cases — Distributed Workflow Engine
 
 **Document status:** Draft for review  
-**Version:** 0.1  
+**Version:** 0.2  
 **Scope:** Initial code-first, modular-monolith release  
 **Purpose:** Describe how the four user roles interact with the engine, including successful flows, alternate paths, exception paths, and the outcomes the system must produce.
 
@@ -254,11 +254,11 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Main success flow**
 1. The integrator adds the engine to the host application's composition/startup process.
 2. The integrator supplies the required engine configuration.
-3. The integrator makes the workflow definitions available.
+3. The integrator explicitly registers the known C# workflow definitions with the engine during host configuration.
 4. The integrator registers or exposes the required task handlers and their dependencies.
 5. The host initializes the engine.
-6. The engine performs the agreed initialization checks, including any definition/handler validation configured for startup.
-7. Initialization succeeds and the host can request workflow executions.
+6. The engine validates every registered workflow definition during startup, including its structure, dependencies, handler references, and required task configuration.
+7. If all registered definitions pass validation, initialization succeeds and the engine becomes ready to accept workflow execution requests.
 
 **Alternate flows**
 - **A1 — Configuration defaults:** The host omits optional configuration and the engine applies documented defaults.
@@ -268,11 +268,11 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Exception flows**
 - **E1 — Invalid configuration:** Initialization reports which configuration is invalid or missing.
 - **E2 — Required handler missing:** The engine or registration mechanism identifies the unresolved handler.
-- **E3 — Invalid workflow definition:** Initialization or the later validation stage reports the invalid definition according to the validation-timing decision.
+- **E3 — One or more invalid workflow definitions:** Initialization fails, the engine does not become ready, and actionable validation errors identify the affected definitions.
 - **E4 — Dependency construction fails:** The host receives an actionable initialization error.
 
 **Postconditions**
-- The engine is ready to accept requests, or initialization has failed with an actionable result.
+- The engine becomes ready only when all registered definitions pass startup validation; otherwise initialization fails with actionable validation errors.
 - The host has not started a workflow execution simply by initializing the engine.
 
 **Related story:** US-011.
@@ -283,21 +283,22 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 
 **Primary actor:** Workflow Author  
 **Supporting actor:** Host Application Integrator  
-**Trigger:** A definition is registered, initialized, or requested for execution. The exact validation point is an open design decision.
+**Trigger:** The host initializes the engine after explicitly registering workflow definitions; validation occurs during startup before the engine becomes ready.
 
 **Preconditions**
 - A workflow definition has been authored in C#.
+- The host application has explicitly registered the definition with the engine.
 - The engine can access the definition and the handlers referenced by it.
 
 **Main success flow**
-1. The engine receives a workflow definition for validation.
+1. During startup, the engine obtains each explicitly registered workflow definition for validation.
 2. The engine checks that the definition has a valid identity and permitted structure.
 3. The engine checks task identifiers for uniqueness.
 4. The engine checks that referenced dependencies exist.
 5. The engine checks that the dependency graph contains no cycles.
 6. The engine checks that each task references an available handler.
 7. The engine checks required task configuration and any defined input/output mappings.
-8. The engine returns a successful validation result.
+8. The engine records a successful validation result for the definition. The engine becomes ready only after every registered definition passes validation.
 
 **Alternate flows**
 - **A1 — Definition was already validated:** The engine may use a previously validated immutable definition if the final design supports safe reuse. Cache behavior is not assumed here.
@@ -311,8 +312,8 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 - **E5 — Invalid task configuration or data mapping:** Validation fails and identifies the relevant task/field.
 
 **Postconditions**
-- A valid definition is eligible for use in a workflow execution.
-- An invalid definition is not executed.
+- A valid registered definition is eligible for use after engine initialization succeeds.
+- If any registered definition is invalid, engine initialization fails and the engine does not become ready to accept workflow executions.
 - Validation findings are available to the author or integrator in a structured, actionable form.
 
 **Related stories:** US-006, US-008, US-011, US-012.
@@ -729,25 +730,41 @@ The values for N, T, load, and percentile must be established through requiremen
 
 ## 8. Open decisions and questions
 
-These questions affect multiple use cases. They should be answered during functional and non-functional requirements work, before architecture or implementation decisions are treated as final.
+The following decisions have been agreed and are recorded here so that the use cases and subsequent requirements remain traceable. The remaining questions are still open and will be resolved before requirements are derived.
 
-1. **Definition registration and validation:** Are C# definitions discovered/registered at host startup, explicitly registered by application code, or built in memory on demand? At which point is each definition validated?
-2. **Definition lifecycle:** Are workflow definitions immutable once registered? Is versioning required for the initial release, or can it be deferred?
-3. **Task identity:** What uniqueness rules apply to workflow and task identifiers?
-4. **Task-handler resolution:** Are handlers resolved by type, key/name, or an explicit reference in the definition? How does dependency injection construct them?
-5. **Handler lifetime:** Are handlers transient, scoped per execution, or singleton-safe? What thread-safety expectations apply?
-6. **Input/output contracts:** Are inputs and outputs strongly typed? How are values mapped, validated, and handled when optional or missing?
-7. **Dependency semantics:** Must every prerequisite succeed before a dependent task starts? Are order-only dependencies distinct from data dependencies?
-8. **Execution ordering:** When several tasks are eligible, what deterministic selection order is used? The initial release does not assume parallel execution.
-9. **Failure policy:** Does one task failure stop the entire workflow immediately, or may independent tasks continue? How are dependent and untouched tasks represented?
-10. **Execution API semantics:** Does the start call run work inline or return after accepting work? What does the host observe if execution fails immediately?
-11. **Execution state model:** What exact workflow/task states and transitions are supported? Which states are terminal?
-12. **Persistence and durability:** Is execution state in-memory for the first increment, or must it survive host restart? Durable recovery is not approved as an initial-release feature.
-13. **Host lifecycle:** What happens during graceful shutdown while a task is running? This is not the same as crash recovery.
-14. **Inspection contract:** Is lookup by execution reference sufficient initially? Which fields and task details must be exposed?
-15. **Diagnostics and sensitive data:** Which exceptions, stack details, inputs, outputs, and correlation identifiers may be recorded or shown?
-16. **Access control:** Is execution inspection restricted by the host application's authorization model, or does the engine need its own authorization contract?
-17. **Workload assumptions:** What are the expected maximum tasks per definition, executions per host, payload sizes, and execution durations? These are needed before setting performance/resource targets.
+### Resolved decisions
+
+#### D-001 — Explicit workflow registration and startup validation
+
+**Decision**
+- The host application explicitly registers the known C# workflow definitions with the engine during host configuration.
+- During engine startup, the engine validates every registered workflow definition.
+- The engine becomes ready to accept workflow execution requests only when all registered definitions pass validation.
+- If any registered definition fails validation, engine initialization fails and the engine does not become ready. Actionable validation errors identify the affected definitions.
+
+**Rationale:** This catches definition/configuration problems before execution, gives the host a predictable readiness boundary, and keeps runtime/dynamic workflow registration outside the initial code-first release.
+
+**Affected use cases:** UC-005, UC-006.  
+**Status:** Accepted on 16 December 2026.
+
+### Remaining open questions
+
+1. **Definition lifecycle:** Are workflow definitions immutable once registered? Is versioning required for the initial release, or can it be deferred?
+2. **Task identity:** What uniqueness rules apply to workflow and task identifiers?
+3. **Task-handler resolution:** Are handlers resolved by type, key/name, or an explicit reference in the definition? How does dependency injection construct them?
+4. **Handler lifetime:** Are handlers transient, scoped per execution, or singleton-safe? What thread-safety expectations apply?
+5. **Input/output contracts:** Are inputs and outputs strongly typed? How are values mapped, validated, and handled when optional or missing?
+6. **Dependency semantics:** Must every prerequisite succeed before a dependent task starts? Are order-only dependencies distinct from data dependencies?
+7. **Execution ordering:** When several tasks are eligible, what deterministic selection order is used? The initial release does not assume parallel execution.
+8. **Failure policy:** Does one task failure stop the entire workflow immediately, or may independent tasks continue? How are dependent and untouched tasks represented?
+9. **Execution API semantics:** Does the start call run work inline or return after accepting work? What does the host observe if execution fails immediately?
+10. **Execution state model:** What exact workflow/task states and transitions are supported? Which states are terminal?
+11. **Persistence and durability:** Is execution state in-memory for the first increment, or must it survive host restart? Durable recovery is not approved as an initial-release feature.
+12. **Host lifecycle:** What happens during graceful shutdown while a task is running? This is not the same as crash recovery.
+13. **Inspection contract:** Is lookup by execution reference sufficient initially? Which fields and task details must be exposed?
+14. **Diagnostics and sensitive data:** Which exceptions, stack details, inputs, outputs, and correlation identifiers may be recorded or shown?
+15. **Access control:** Is execution inspection restricted by the host application's authorization model, or does the engine need its own authorization contract?
+16. **Workload assumptions:** What are the expected maximum tasks per definition, executions per host, payload sizes, and execution durations? These are needed before setting performance/resource targets.
 
 ## 9. Review checklist
 
@@ -761,4 +778,4 @@ Before approving this use-case catalogue:
 - [ ] Write measurable NFR scenarios separately from this document.
 - [ ] Keep all future use cases out of the initial implementation unless scope is explicitly revised.
 
-**Next step:** Review and approve the initial use cases, resolve the key execution/registration/failure-policy questions, then derive functional requirements and measurable quality-attribute scenarios from the approved set.
+**Next step:** Review the remaining open decisions, then baseline the use cases and derive functional requirements and measurable quality-attribute scenarios from the approved set.
