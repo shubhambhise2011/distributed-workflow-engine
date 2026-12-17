@@ -1,7 +1,7 @@
 # Use Cases — Distributed Workflow Engine
 
 **Document status:** Draft for review  
-**Version:** 0.2  
+**Version:** 0.3  
 **Scope:** Initial code-first, modular-monolith release  
 **Purpose:** Describe how the four user roles interact with the engine, including successful flows, alternate paths, exception paths, and the outcomes the system must produce.
 
@@ -109,8 +109,8 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Main success flow**
 1. The Workflow Author creates a named workflow definition in C#.
 2. The author adds the tasks that make up the process.
-3. The author gives each task a stable identifier within that workflow.
-4. The author associates each task with the handler that performs its operation.
+3. The author assigns the workflow a stable identifier and gives each task a stable identifier that is unique within that workflow.
+4. The author references the C# handler type that performs each task's operation.
 5. The author supplies any task-level configuration required by the definition.
 6. The author declares dependencies and data relationships between tasks where required.
 7. The author builds and tests the application or workflow-definition project.
@@ -118,17 +118,19 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 
 **Alternate flows**
 - **A1 — Reuse an existing handler:** The author references a handler already implemented and exposed by the application or a shared library.
-- **A2 — Update a definition:** The author changes a task, configuration, or relationship and rebuilds the workflow-definition code.
+- **A2 — Update a definition:** The author changes the C# workflow-definition code and rebuilds/redeploys the host application. A definition that has been registered and validated cannot be modified in place; the new code takes effect after the host is redeployed/restarted. Explicit definition versioning and simultaneous support for multiple versions are outside the initial release.
 - **A3 — Definition has no tasks:** The definition is submitted to validation and is rejected if an empty workflow is not allowed. The exact rule is to be confirmed.
 
 **Exception flows**
 - **E1 — C# compilation error:** The development toolchain reports a code error; the workflow cannot be made available until corrected.
-- **E2 — Duplicate task identifier:** Engine validation reports the duplicate task identifiers and identifies the affected workflow/tasks.
+- **E2 — Duplicate task identifier within a workflow:** Engine validation reports the duplicate identifiers and identifies the affected workflow/tasks. The same task identifier in a different workflow is permitted.
 - **E3 — Referenced handler is unavailable:** Validation reports the unresolved handler rather than allowing an execution to fail later without explanation.
 
 **Postconditions**
-- A workflow definition is represented in code and can be submitted to the engine's validation/registration path.
-- No workflow execution is created merely by defining the workflow.
+- A workflow definition has a stable workflow identifier; its task identifiers are unique within that workflow.
+- The definition can be submitted to the engine's explicit registration and startup-validation path.
+- Once registered and validated, the definition is immutable for the lifetime of that engine instance; executions use that registered definition.
+- No workflow execution is created merely by defining or registering the workflow.
 
 **Related stories:** US-001, US-002, US-004, US-006, US-008.
 
@@ -184,20 +186,21 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 3. The handler performs its business or technical operation.
 4. The handler returns the supported result or reports a failure.
 5. The developer adds focused tests for the operation.
-6. The handler is made available to the host application through the agreed registration/composition mechanism.
-7. A Workflow Author can reference the handler from one or more workflow definitions.
+6. The host application registers the handler type with its dependency-injection (DI) container using the transient lifetime.
+7. The Workflow Author references the handler type from one or more workflow definitions; the engine resolves the type through the host's DI container when executing a task.
 
 **Alternate flows**
 - **A1 — Reuse an existing implementation:** The developer adapts an existing service behind the handler contract instead of rewriting its business logic.
-- **A2 — Reuse one handler across definitions:** Multiple definitions reference the same handler implementation, while each task execution receives its own task-specific input and execution context.
+- **A2 — Reuse one handler type across definitions:** Multiple definitions may reference the same handler type. Because the handler is transient, each task invocation receives a new handler instance and its own task-specific input and execution context.
 
 **Exception flows**
 - **E1 — Contract mismatch:** The implementation fails to compile or cannot be registered until it satisfies the handler contract.
-- **E2 — Dependency unavailable:** A required dependency cannot be constructed or supplied by the host; the integration/validation path reports the problem.
+- **E2 — Handler or dependency cannot be resolved:** The host DI container cannot resolve the registered handler type or one of its required dependencies; startup validation/integration reports the problem before the engine accepts executions.
 - **E3 — Operation failure:** During execution the handler reports an error or throws an exception; see UC-011.
 
 **Postconditions**
-- The handler implementation is available to the host application's composition/registration mechanism.
+- The handler type is registered in the host application's DI container with transient lifetime, so each task invocation receives a fresh handler instance.
+- The DI container applies the configured lifetimes and scope rules to the handler's dependencies independently of the handler lifetime.
 - The handler's business logic remains separate from the engine's orchestration algorithm.
 
 **Related stories:** US-007, US-008, US-009.
@@ -255,15 +258,15 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 1. The integrator adds the engine to the host application's composition/startup process.
 2. The integrator supplies the required engine configuration.
 3. The integrator explicitly registers the known C# workflow definitions with the engine during host configuration.
-4. The integrator registers or exposes the required task handlers and their dependencies.
+4. The integrator registers the handler types referenced by the definitions in the host's DI container, using transient lifetime for the handlers, and supplies their dependencies.
 5. The host initializes the engine.
-6. The engine validates every registered workflow definition during startup, including its structure, dependencies, handler references, and required task configuration.
+6. The engine validates every registered workflow definition during startup, including its identity, structure, dependencies, handler-type references, DI registrations/resolvability, and required task configuration.
 7. If all registered definitions pass validation, initialization succeeds and the engine becomes ready to accept workflow execution requests.
 
 **Alternate flows**
 - **A1 — Configuration defaults:** The host omits optional configuration and the engine applies documented defaults.
 - **A2 — Multiple workflow definitions:** The host makes more than one known definition available to the engine.
-- **A3 — Existing host dependency injection:** The engine uses the host's established dependency-injection container if that is the selected integration design.
+- **A3 — Existing host dependency injection:** The engine uses the host application's dependency-injection container to resolve the handler types referenced by registered workflow definitions.
 
 **Exception flows**
 - **E1 — Invalid configuration:** Initialization reports which configuration is invalid or missing.
@@ -292,23 +295,23 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 
 **Main success flow**
 1. During startup, the engine obtains each explicitly registered workflow definition for validation.
-2. The engine checks that the definition has a valid identity and permitted structure.
-3. The engine checks task identifiers for uniqueness.
+2. The engine checks that the definition has a stable workflow identifier and permitted structure.
+3. The engine checks that task identifiers are unique within that workflow definition; identifiers may be reused by other workflows.
 4. The engine checks that referenced dependencies exist.
 5. The engine checks that the dependency graph contains no cycles.
-6. The engine checks that each task references an available handler.
+6. The engine checks that each task references a handler type that is registered and resolvable through the host's DI container.
 7. The engine checks required task configuration and any defined input/output mappings.
 8. The engine records a successful validation result for the definition. The engine becomes ready only after every registered definition passes validation.
 
 **Alternate flows**
-- **A1 — Definition was already validated:** The engine may use a previously validated immutable definition if the final design supports safe reuse. Cache behavior is not assumed here.
+- **A1 — Definition was already validated at startup:** The engine uses the same immutable registered definition for executions during its lifetime; in-place changes are not supported.
 - **A2 — Multiple errors found:** The engine returns more than one validation issue in a single response if practical and supported by the chosen validation contract.
 
 **Exception flows**
-- **E1 — Duplicate task identifiers:** Validation fails and identifies the conflicting identifiers.
+- **E1 — Duplicate task identifiers within one workflow:** Validation fails and identifies the conflicting identifiers. The same task identifier in another workflow does not cause a conflict.
 - **E2 — Missing dependency:** Validation fails and identifies the task with the unresolved prerequisite.
 - **E3 — Cyclic graph:** Validation fails and provides a useful cycle/path description.
-- **E4 — Handler unavailable:** Validation fails and identifies the task and unresolved handler.
+- **E4 — Handler type unavailable or unresolvable:** Validation fails and identifies the task and the handler type or required dependency that could not be resolved.
 - **E5 — Invalid task configuration or data mapping:** Validation fails and identifies the relevant task/field.
 
 **Postconditions**
@@ -730,7 +733,7 @@ The values for N, T, load, and percentile must be established through requiremen
 
 ## 8. Open decisions and questions
 
-The following decisions have been agreed and are recorded here so that the use cases and subsequent requirements remain traceable. The remaining questions are still open and will be resolved before requirements are derived.
+The following decisions have been agreed and are recorded here so that the use cases and subsequent requirements remain traceable. Questions Q-006 through Q-017 remain open and will be resolved before requirements are derived.
 
 ### Resolved decisions
 
@@ -747,24 +750,74 @@ The following decisions have been agreed and are recorded here so that the use c
 **Affected use cases:** UC-005, UC-006.  
 **Status:** Accepted on 16 December 2026.
 
+#### D-002 — Immutable registered workflow definitions; versioning deferred
+
+**Decision**
+- A workflow definition becomes immutable once it has been registered and validated by the engine.
+- Every execution during that engine instance's lifetime uses the same registered definition; in-place modification is not supported.
+- To change a workflow, the developer updates the C# definition and rebuilds/redeploys or restarts the host so the updated definition can be registered and validated.
+- Explicit workflow-version identifiers and simultaneous support for multiple versions are outside the initial release.
+
+**Rationale:** Immutability keeps executions consistent and avoids changes to a workflow's tasks or dependencies while it is being used. Deferring explicit version management keeps the initial code-first lifecycle simple.
+
+**Affected use cases:** UC-001, UC-005, UC-006, UC-007.  
+**Status:** Accepted on 17 December 2026.
+
+#### D-003 — Workflow-scoped task identifiers
+
+**Decision**
+- Each workflow definition has a stable workflow identifier.
+- Each task has an identifier that is unique within its own workflow definition.
+- The same task identifier may be reused in a different workflow.
+- The engine identifies a task using the combination of workflow identifier and task identifier.
+- The representation/format of identifiers (for example, strings or GUIDs) remains an implementation decision.
+
+**Rationale:** Workflow-scoped uniqueness provides clear identity and diagnostics without requiring globally unique task names across unrelated workflows.
+
+**Affected use cases:** UC-001, UC-002, UC-006, UC-008, UC-013, UC-014, UC-015.  
+**Status:** Accepted on 17 December 2026.
+
+#### D-004 — Type-based task-handler resolution through host DI
+
+**Decision**
+- A workflow definition references the C# type of the handler required by each task.
+- The host application registers the required handler implementations in its dependency-injection (DI) container.
+- The engine resolves handler types through the host's DI container when it invokes tasks.
+- Startup validation checks that every referenced handler type is registered and resolvable.
+- String-key/name-based handler registries are not part of the initial release.
+
+**Rationale:** Type-based references provide compile-time clarity and fit the code-first .NET integration model, while avoiding a separate string-key registry.
+
+**Affected use cases:** UC-001, UC-003, UC-005, UC-006, UC-008.  
+**Status:** Accepted on 17 December 2026.
+
+#### D-005 — Transient task-handler lifetime
+
+**Decision**
+- The host registers task-handler types with transient lifetime.
+- The engine obtains a fresh handler instance for each task invocation; handler instances are not reused across task invocations or workflow executions.
+- The lifetime of a handler's dependencies is governed separately by their registrations and the host DI container's scope rules; transient handler registration does not imply that every dependency is transient.
+- Detailed DI scope boundaries and any additional thread-safety constraints will be specified during architecture design.
+
+**Rationale:** A fresh handler instance per invocation reduces accidental state sharing between tasks and executions while preserving the host's control over dependency lifetimes.
+
+**Affected use cases:** UC-003, UC-005, UC-006, UC-008, UC-011.  
+**Status:** Accepted on 17 December 2026.
+
 ### Remaining open questions
 
-1. **Definition lifecycle:** Are workflow definitions immutable once registered? Is versioning required for the initial release, or can it be deferred?
-2. **Task identity:** What uniqueness rules apply to workflow and task identifiers?
-3. **Task-handler resolution:** Are handlers resolved by type, key/name, or an explicit reference in the definition? How does dependency injection construct them?
-4. **Handler lifetime:** Are handlers transient, scoped per execution, or singleton-safe? What thread-safety expectations apply?
-5. **Input/output contracts:** Are inputs and outputs strongly typed? How are values mapped, validated, and handled when optional or missing?
-6. **Dependency semantics:** Must every prerequisite succeed before a dependent task starts? Are order-only dependencies distinct from data dependencies?
-7. **Execution ordering:** When several tasks are eligible, what deterministic selection order is used? The initial release does not assume parallel execution.
-8. **Failure policy:** Does one task failure stop the entire workflow immediately, or may independent tasks continue? How are dependent and untouched tasks represented?
-9. **Execution API semantics:** Does the start call run work inline or return after accepting work? What does the host observe if execution fails immediately?
-10. **Execution state model:** What exact workflow/task states and transitions are supported? Which states are terminal?
-11. **Persistence and durability:** Is execution state in-memory for the first increment, or must it survive host restart? Durable recovery is not approved as an initial-release feature.
-12. **Host lifecycle:** What happens during graceful shutdown while a task is running? This is not the same as crash recovery.
-13. **Inspection contract:** Is lookup by execution reference sufficient initially? Which fields and task details must be exposed?
-14. **Diagnostics and sensitive data:** Which exceptions, stack details, inputs, outputs, and correlation identifiers may be recorded or shown?
-15. **Access control:** Is execution inspection restricted by the host application's authorization model, or does the engine need its own authorization contract?
-16. **Workload assumptions:** What are the expected maximum tasks per definition, executions per host, payload sizes, and execution durations? These are needed before setting performance/resource targets.
+6. **Input/output contracts:** Are inputs and outputs strongly typed? How are values mapped, validated, and handled when optional or missing?
+7. **Dependency semantics:** Must every prerequisite succeed before a dependent task starts? Are order-only dependencies distinct from data dependencies?
+8. **Execution ordering:** When several tasks are eligible, what deterministic selection order is used? The initial release does not assume parallel execution.
+9. **Failure policy:** Does one task failure stop the entire workflow immediately, or may independent tasks continue? How are dependent and untouched tasks represented?
+10. **Execution API semantics:** Does the start call run work inline or return after accepting work? What does the host observe if execution fails immediately?
+11. **Execution state model:** What exact workflow/task states and transitions are supported? Which states are terminal?
+12. **Persistence and durability:** Is execution state in-memory for the first increment, or must it survive host restart? Durable recovery is not approved as an initial-release feature.
+13. **Host lifecycle:** What happens during graceful shutdown while a task is running? This is not the same as crash recovery.
+14. **Inspection contract:** Is lookup by execution reference sufficient initially? Which fields and task details must be exposed?
+15. **Diagnostics and sensitive data:** Which exceptions, stack details, inputs, outputs, and correlation identifiers may be recorded or shown?
+16. **Access control:** Is execution inspection restricted by the host application's authorization model, or does the engine need its own authorization contract?
+17. **Workload assumptions:** What are the expected maximum tasks per definition, executions per host, payload sizes, and execution durations? These are needed before setting performance/resource targets.
 
 ## 9. Review checklist
 
@@ -778,4 +831,4 @@ Before approving this use-case catalogue:
 - [ ] Write measurable NFR scenarios separately from this document.
 - [ ] Keep all future use cases out of the initial implementation unless scope is explicitly revised.
 
-**Next step:** Review the remaining open decisions, then baseline the use cases and derive functional requirements and measurable quality-attribute scenarios from the approved set.
+**Next step:** Resolve questions Q-006 through Q-017, then baseline the use cases and derive functional requirements and measurable quality-attribute scenarios from the approved set.
