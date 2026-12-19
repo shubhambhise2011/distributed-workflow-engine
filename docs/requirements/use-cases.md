@@ -1,7 +1,7 @@
 # Use Cases — Distributed Workflow Engine
 
 **Document status:** Draft for review  
-**Version:** 0.3  
+**Version:** 0.4  
 **Scope:** Initial code-first, modular-monolith release  
 **Purpose:** Describe how the four user roles interact with the engine, including successful flows, alternate paths, exception paths, and the outcomes the system must produce.
 
@@ -111,8 +111,8 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 2. The author adds the tasks that make up the process.
 3. The author assigns the workflow a stable identifier and gives each task a stable identifier that is unique within that workflow.
 4. The author references the C# handler type that performs each task's operation.
-5. The author supplies any task-level configuration required by the definition.
-6. The author declares dependencies and data relationships between tasks where required.
+5. The author supplies any task-level configuration required by the definition, with required, optional, and defaulted inputs represented explicitly in the C# contract.
+6. The author declares dependencies and explicitly maps upstream outputs to compatible downstream inputs using the strongly typed C# authoring contract.
 7. The author builds and tests the application or workflow-definition project.
 8. The definition becomes available to the host application's integration/registration mechanism.
 
@@ -148,10 +148,11 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Main success flow**
 1. The author selects a task that has one or more prerequisites.
 2. The author declares the prerequisite task or tasks.
-3. The author identifies any output from an earlier task that a later task needs.
-4. The author maps the required output to the relevant input of the dependent task using the supported authoring contract.
-5. The author repeats this for the remaining relationships.
-6. The author submits the definition for validation.
+3. The author identifies the strongly typed output from an earlier task that a later task needs.
+4. In the C# workflow definition, the author explicitly maps that output to a compatible strongly typed input of the dependent task.
+5. The author explicitly supplies any required input that is not provided by another task and declares optional inputs/default values in the input contract.
+6. The author repeats this for the remaining relationships.
+7. The author submits the definition for startup validation.
 
 **Alternate flows**
 - **A1 — Task has no prerequisites:** The task is modelled as an initial/independent task.
@@ -161,7 +162,8 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Exception flows**
 - **E1 — Missing referenced task:** Validation reports a dependency pointing to a task that does not exist in the same definition.
 - **E2 — Circular dependency:** Validation reports the cycle and enough context to identify the invalid relationship.
-- **E3 — Invalid output/input mapping:** Validation reports a missing or incompatible source/target mapping according to the type rules eventually selected.
+- **E3 — Invalid output/input mapping:** Startup validation reports a missing mapping or an incompatible source-output/destination-input type.
+- **E4 — Required input is not supplied:** Startup validation reports a required input that has neither an explicit upstream mapping nor an explicit configured value. Optional inputs and defaults must be declared in the input contract.
 
 **Postconditions**
 - The workflow definition contains explicit task dependencies and any supported data mappings.
@@ -300,8 +302,10 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 4. The engine checks that referenced dependencies exist.
 5. The engine checks that the dependency graph contains no cycles.
 6. The engine checks that each task references a handler type that is registered and resolvable through the host's DI container.
-7. The engine checks required task configuration and any defined input/output mappings.
-8. The engine records a successful validation result for the definition. The engine becomes ready only after every registered definition passes validation.
+7. The engine validates each explicitly declared C# output-to-input mapping for type compatibility.
+8. The engine checks that every required input has an explicit source mapping or configured value; optional inputs and defaults must be declared in the input contract.
+9. Dynamic key-value contracts, string/path-based property mappings, and implicit type conversions are not accepted by the initial-release mapping model.
+10. The engine records a successful validation result for the definition. The engine becomes ready only after every registered definition passes validation.
 
 **Alternate flows**
 - **A1 — Definition was already validated at startup:** The engine uses the same immutable registered definition for executions during its lifetime; in-place changes are not supported.
@@ -312,7 +316,8 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 - **E2 — Missing dependency:** Validation fails and identifies the task with the unresolved prerequisite.
 - **E3 — Cyclic graph:** Validation fails and provides a useful cycle/path description.
 - **E4 — Handler type unavailable or unresolvable:** Validation fails and identifies the task and the handler type or required dependency that could not be resolved.
-- **E5 — Invalid task configuration or data mapping:** Validation fails and identifies the relevant task/field.
+- **E5 — Invalid task configuration or data mapping:** Validation fails and identifies the relevant task/field, including incompatible mapped types.
+- **E6 — Required input is missing:** Validation fails and identifies the task input with no explicit mapping or configured value; optional inputs/defaults are handled only when declared by the contract.
 
 **Postconditions**
 - A valid registered definition is eligible for use after engine initialization succeeds.
@@ -412,27 +417,28 @@ Some use cases describe internal engine behavior initiated by an actor's earlier
 **Trigger:** The workflow contains a downstream operation that requires data produced by an earlier task.
 
 **Preconditions**
-- The upstream task has a defined output contract.
-- The downstream handler has a defined input contract.
-- The author has declared the dependency and mapping in the workflow definition.
+- The upstream task has a strongly typed output contract.
+- The downstream handler has a strongly typed input contract.
+- The author has explicitly declared a type-compatible output-to-input mapping in the C# workflow definition.
+- Startup validation has accepted the mapping and confirmed that required inputs are supplied.
 
 **Main success flow**
 1. The upstream task handler executes.
 2. The handler returns an outcome containing its declared output.
 3. The engine receives the result and associates it with the correct task execution.
-4. The engine evaluates the mappings declared for dependent tasks.
-5. When a dependent task becomes eligible, the engine constructs its input from the mapped values and any configured task input.
+4. The engine uses the explicitly declared and startup-validated typed mappings for dependent tasks.
+5. When a dependent task becomes eligible, the engine transfers the upstream output values into the corresponding typed input fields and combines them with any explicitly configured input values.
 6. The engine invokes the downstream handler with that input.
 7. The downstream handler uses the supplied data to perform its operation.
 
 **Alternate flows**
 - **A1 — Multiple upstream outputs:** The engine makes each declared output available through the supported mapping contract.
-- **A2 — Downstream task uses only part of an upstream result:** Only the mapped fields/values are supplied if the mapping model supports selection.
+- **A2 — Downstream task uses only part of an upstream result:** Only the explicitly mapped strongly typed values are supplied to the downstream input contract.
 - **A3 — Dependency expresses order only:** The downstream task waits for the prerequisite but receives no output value.
 
 **Exception flows**
-- **E1 — Required output missing:** The engine identifies the missing value before or during downstream invocation according to the selected validation/runtime contract.
-- **E2 — Type mismatch:** The mapping/validation contract reports incompatible source and destination types.
+- **E1 — Required output value is unavailable at execution:** The engine reports the task/input context and does not silently substitute a missing value.
+- **E2 — Type mismatch in the definition:** Startup validation rejects an incompatible source-output/destination-input mapping before the engine becomes ready.
 - **E3 — Upstream task failed:** The dependent task is not invoked; failure disposition follows UC-011.
 
 **Postconditions**
@@ -733,7 +739,7 @@ The values for N, T, load, and percentile must be established through requiremen
 
 ## 8. Open decisions and questions
 
-The following decisions have been agreed and are recorded here so that the use cases and subsequent requirements remain traceable. Questions Q-006 through Q-017 remain open and will be resolved before requirements are derived.
+The following decisions have been agreed and are recorded here so that the use cases and subsequent requirements remain traceable. Questions Q-007 through Q-017 remain open and will be resolved before requirements are derived.
 
 ### Resolved decisions
 
@@ -804,9 +810,24 @@ The following decisions have been agreed and are recorded here so that the use c
 **Affected use cases:** UC-003, UC-005, UC-006, UC-008, UC-011.  
 **Status:** Accepted on 17 December 2026.
 
+#### D-006 — Strongly typed task input/output contracts with explicit mappings
+
+**Decision**
+- Each task handler declares a strongly typed input contract and, where applicable, a strongly typed output contract using C# types.
+- Workflow Authors explicitly declare output-to-input mappings in the code-first C# workflow definition.
+- Startup validation checks that mapped source-output and destination-input types are compatible before the engine becomes ready.
+- Every required input must have an explicit upstream mapping or an explicitly configured value.
+- Optional inputs and default values must be declared explicitly in the input contract; the engine must not silently treat a missing required value as an optional/default value.
+- The initial release does not support dynamic key-value input/output contracts, string/path-based runtime property mapping, or implicit type conversions.
+- At execution time, the engine transfers the actual output values through the previously declared and validated mappings. This runtime data transfer does not make the mapping model dynamic.
+
+**Rationale:** Strongly typed contracts provide compile-time clarity and make data relationships easier to understand and validate. Explicit mappings avoid string/path configuration and reduce runtime ambiguity while preserving normal execution-time data transfer.
+
+**Affected use cases:** UC-001, UC-002, UC-006, UC-009.  
+**Status:** Accepted on 19 December 2026.
+
 ### Remaining open questions
 
-6. **Input/output contracts:** Are inputs and outputs strongly typed? How are values mapped, validated, and handled when optional or missing?
 7. **Dependency semantics:** Must every prerequisite succeed before a dependent task starts? Are order-only dependencies distinct from data dependencies?
 8. **Execution ordering:** When several tasks are eligible, what deterministic selection order is used? The initial release does not assume parallel execution.
 9. **Failure policy:** Does one task failure stop the entire workflow immediately, or may independent tasks continue? How are dependent and untouched tasks represented?
@@ -831,4 +852,4 @@ Before approving this use-case catalogue:
 - [ ] Write measurable NFR scenarios separately from this document.
 - [ ] Keep all future use cases out of the initial implementation unless scope is explicitly revised.
 
-**Next step:** Resolve questions Q-006 through Q-017, then baseline the use cases and derive functional requirements and measurable quality-attribute scenarios from the approved set.
+**Next step:** Resolve questions Q-007 through Q-017, then baseline the use cases and derive functional requirements and measurable quality-attribute scenarios from the approved set.
